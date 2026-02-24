@@ -3,7 +3,9 @@ import requests
 from dotenv import load_dotenv
 from django.shortcuts import render, redirect
 import certifi
+import datetime
 
+# loading env variable
 load_dotenv()
 TOKEN = os.getenv('TOKEN')
 def handler(username):
@@ -80,3 +82,64 @@ def resultView(request):
         'error':       resp['error'],
         'username':    resp['username'],
     })
+    
+    
+    
+## rate limit
+
+def ratelimit_handler(request):
+    
+    if not os.getenv("TOKEN"):
+        print("....... ERORRR TOKEN")
+        
+    headers = {
+        'Authorization': f'Bearer {TOKEN}',
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+    }
+
+    rate       = {}
+    reset_time = "—"
+    reset_date = "—"
+    error      = None
+
+    try:
+        user_resp  = requests.get(
+            f'https://api.github.com/rate_limit',
+            headers=headers,
+            verify=certifi.where()
+        )
+        
+
+        if user_resp.status_code == 401:
+            error = "Invalid GitHub token. Check your settings."
+        elif user_resp.status_code == 403:
+            error = "GitHub API rate limit exceeded."
+        elif user_resp.status_code == 404:
+            error = "User not found."
+        elif user_resp.status_code != 200:
+            error = f"GitHub API error. Status: {user_resp.status_code}"
+        else:
+            data = user_resp.json()
+            rate       = data['resources']
+            reset_ts   = rate['core']['reset']
+            reset_dt   = datetime.fromtimestamp(reset_ts)
+            reset_time = reset_dt.strftime('%H:%M:%S')
+            reset_date = reset_dt.strftime('%d %b %Y')
+
+            
+
+    except Exception as e:
+        print("Something is Wrong...", e)
+        error = str(e)
+        
+        
+    return render(request, 'ratelimit.html', {
+        'rate':       rate,
+        'reset_time': reset_time,
+        'reset_date': reset_date,
+        'error':      error,
+    })
+    
+    
+    

@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rate Limit — GitHub Finder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #060810;
+      --surface: #0d1117;
+      --surface2: #161b22;
+      --border: rgba(255,255,255,0.06);
+      --accent: #00d4ff;
+      --accent2: #7c3aed;
+      --text: #e6edf3;
+      --muted: #7d8590;
+      --green: #3fb950;
+      --yellow: #f0c040;
+      --red: #f85149;
+      --orange: #f97316;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Outfit', sans-serif;
+      min-height: 100vh;
+    }
+
+    .bg-effects { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+    .bg-orb { position: absolute; border-radius: 50%; filter: blur(100px); opacity: 0.1; }
+    .bg-orb-1 { width: 500px; height: 500px; background: var(--orange); top: -150px; right: -100px; }
+    .bg-orb-2 { width: 350px; height: 350px; background: var(--accent2); bottom: 0; left: -80px; }
+    .bg-grid {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    /* ── NAVBAR ── */
+    .navbar {
+      position: relative; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 32px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(6,8,16,0.8);
+      backdrop-filter: blur(12px);
+    }
+
+    .back-btn {
+      display: flex; align-items: center; gap: 8px;
+      color: var(--muted); text-decoration: none;
+      font-size: 14px; font-weight: 500;
+      transition: color 0.2s;
+    }
+    .back-btn:hover { color: var(--accent); }
+
+    .nav-title {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px; color: var(--muted);
+    }
+    .nav-title span { color: var(--orange); }
+
+    /* ── MAIN ── */
+    .main {
+      position: relative; z-index: 1;
+      max-width: 860px; margin: 0 auto;
+      padding: 48px 24px 80px;
+      animation: fadeUp 0.5s ease both;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── HERO ── */
+    .hero {
+      text-align: center;
+      margin-bottom: 48px;
+    }
+
+    .hero-icon {
+      font-size: 64px;
+      display: block;
+      margin-bottom: 20px;
+      animation: bounce 2s ease-in-out infinite;
+    }
+
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-10px); }
+    }
+
+    .hero h1 {
+      font-size: clamp(1.8rem, 4vw, 2.8rem);
+      font-weight: 800;
+      letter-spacing: -1px;
+      color: #fff;
+      margin-bottom: 10px;
+    }
+
+    .hero p {
+      font-size: 15px;
+      color: var(--muted);
+      font-weight: 300;
+      max-width: 480px;
+      margin: 0 auto;
+      line-height: 1.7;
+    }
+
+    /* ── RATE LIMIT CARDS ── */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .rate-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 20px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+
+    .rate-card:hover { transform: translateY(-2px); }
+
+    .rate-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+    }
+
+    .rate-card.core::before   { background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+    .rate-card.search::before { background: linear-gradient(90deg, var(--yellow), var(--orange)); }
+    .rate-card.graphql::before { background: linear-gradient(90deg, var(--green), var(--accent)); }
+
+    .card-icon { font-size: 28px; margin-bottom: 12px; display: block; }
+
+    .card-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-bottom: 16px;
+    }
+
+    .card-limit {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 2rem;
+      font-weight: 700;
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+
+    .card-label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 16px;
+    }
+
+    .card-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 12px 0;
+    }
+
+    .card-remaining {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.2rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .card-used {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.2rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    /* ── PROGRESS BAR ── */
+    .progress-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 16px;
+    }
+
+    .progress-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    .progress-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .progress-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 100px;
+      border: 1px solid;
+    }
+
+    .badge-good    { color: var(--green);  border-color: rgba(63,185,80,0.3);  background: rgba(63,185,80,0.08); }
+    .badge-warn    { color: var(--yellow); border-color: rgba(240,192,64,0.3); background: rgba(240,192,64,0.08); }
+    .badge-danger  { color: var(--red);    border-color: rgba(248,81,73,0.3);  background: rgba(248,81,73,0.08); }
+
+    .progress-item {
+      margin-bottom: 20px;
+    }
+
+    .progress-item:last-child { margin-bottom: 0; }
+
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .progress-name {
+      font-size: 13px;
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .progress-numbers {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .progress-bar-wrap {
+      height: 6px;
+      background: var(--surface2);
+      border-radius: 100px;
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      border-radius: 100px;
+      transition: width 1s ease;
+    }
+
+    .fill-good   { background: linear-gradient(90deg, var(--green), #22c55e); }
+    .fill-warn   { background: linear-gradient(90deg, var(--yellow), var(--orange)); }
+    .fill-danger { background: linear-gradient(90deg, var(--red), #ef4444); }
+
+    /* ── RESET TIME ── */
+    .reset-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .reset-left { display: flex; align-items: center; gap: 12px; }
+    .reset-icon { font-size: 28px; }
+
+    .reset-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .reset-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .reset-time {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--accent);
+      text-align: right;
+    }
+
+    .reset-date {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: right;
+      margin-top: 2px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* ── INFO ROWS ── */
+    .info-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+
+    .info-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255,255,255,0.02);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .info-row {
+      display: flex;
+      align-items: center;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+      transition: background 0.15s;
+    }
+
+    .info-row:last-child { border-bottom: none; }
+    .info-row:hover { background: rgba(255,255,255,0.02); }
+
+    .info-row-icon { font-size: 16px; width: 24px; text-align: center; flex-shrink: 0; }
+    .info-row-label { font-size: 13px; color: var(--muted); width: 160px; flex-shrink: 0; }
+    .info-row-value {
+      font-size: 13px;
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      flex: 1;
+    }
+
+    .value-green  { color: var(--green); }
+    .value-yellow { color: var(--yellow); }
+    .value-red    { color: var(--red); }
+    .value-blue   { color: var(--accent); }
+
+    /* ── TIP BOX ── */
+    .tip-box {
+      background: rgba(0,212,255,0.05);
+      border: 1px solid rgba(0,212,255,0.15);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      margin-bottom: 16px;
+    }
+
+    .tip-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tip-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tip-list li {
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      line-height: 1.5;
+    }
+
+    .tip-list li::before {
+      content: '→';
+      color: var(--accent);
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    /* ── RESPONSIVE ── */
+    @media (max-width: 640px) {
+      .cards-grid { grid-template-columns: 1fr; }
+      .reset-section { flex-direction: column; }
+      .reset-time { text-align: left; }
+      .reset-date { text-align: left; }
+      .navbar { padding: 12px 16px; }
+      .main { padding: 32px 16px 60px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="bg-effects">
+    <div class="bg-grid"></div>
+    <div class="bg-orb bg-orb-1"></div>
+    <div class="bg-orb bg-orb-2"></div>
+  </div>
+
+  <nav class="navbar">
+    <a class="back-btn" href="{% url 'home' %}">
+      <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M19 12H5m7-7-7 7 7 7"/>
+      </svg>
+      Back
+    </a>
+    <div class="nav-title">github / <span>rate limit</span></div>
+    <div style="width:60px;"></div>
+  </nav>
+
+  <div class="main">
+
+    <!-- HERO -->
+    <div class="hero">
+      <span class="hero-icon">⚡</span>
+      <h1>API Rate Limit Status</h1>
+      <p>Live usage stats for your GitHub API token. Resets every hour.</p>
+    </div>
+
+    <!-- TOP CARDS -->
+    <div class="cards-grid">
+
+      <!-- CORE -->
+      <div class="rate-card core">
+        <span class="card-icon">🔵</span>
+        <div class="card-title">Core API</div>
+        <div class="card-limit" style="color: var(--accent);">{{ rate.core.limit }}</div>
+        <div class="card-label">Total Limit</div>
+        <div class="card-divider"></div>
+        <div class="card-remaining" style="color:
+          {% if rate.core.remaining > rate.core.limit|floatformat:0|add:0 %}var(--green)
+          {% elif rate.core.remaining > 500 %}var(--yellow)
+          {% else %}var(--red){% endif %};">
+          {{ rate.core.remaining }}
+        </div>
+        <div class="card-label">Remaining</div>
+        <div class="card-used" style="color: var(--muted);">{{ rate.core.used }}</div>
+        <div class="card-label">Used</div>
+      </div>
+
+      <!-- SEARCH -->
+      <div class="rate-card search">
+        <span class="card-icon">🔍</span>
+        <div class="card-title">Search API</div>
+        <div class="card-limit" style="color: var(--yellow);">{{ rate.search.limit }}</div>
+        <div class="card-label">Total Limit</div>
+        <div class="card-divider"></div>
+        <div class="card-remaining" style="color:
+          {% if rate.search.remaining > 5 %}var(--green)
+          {% elif rate.search.remaining > 2 %}var(--yellow)
+          {% else %}var(--red){% endif %};">
+          {{ rate.search.remaining }}
+        </div>
+        <div class="card-label">Remaining</div>
+        <div class="card-used" style="color: var(--muted);">{{ rate.search.used }}</div>
+        <div class="card-label">Used</div>
+      </div>
+
+      <!-- GRAPHQL -->
+      <div class="rate-card graphql">
+        <span class="card-icon">🟢</span>
+        <div class="card-title">GraphQL API</div>
+        <div class="card-limit" style="color: var(--green);">{{ rate.graphql.limit }}</div>
+        <div class="card-label">Total Limit</div>
+        <div class="card-divider"></div>
+        <div class="card-remaining" style="color:
+          {% if rate.graphql.remaining > 2500 %}var(--green)
+          {% elif rate.graphql.remaining > 1000 %}var(--yellow)
+          {% else %}var(--red){% endif %};">
+          {{ rate.graphql.remaining }}
+        </div>
+        <div class="card-label">Remaining</div>
+        <div class="card-used" style="color: var(--muted);">{{ rate.graphql.used }}</div>
+        <div class="card-label">Used</div>
+      </div>
+
+    </div>
+
+    <!-- PROGRESS BARS -->
+    <div class="progress-section">
+      <div class="progress-header">
+        <div class="progress-title">Usage Overview</div>
+        <span class="progress-badge
+          {% if rate.core.remaining > 2500 %}badge-good
+          {% elif rate.core.remaining > 500 %}badge-warn
+          {% else %}badge-danger{% endif %}">
+          {% if rate.core.remaining > 2500 %}Healthy
+          {% elif rate.core.remaining > 500 %}Warning
+          {% else %}Critical{% endif %}
+        </span>
+      </div>
+
+      <!-- Core -->
+      <div class="progress-item">
+        <div class="progress-meta">
+          <span class="progress-name">🔵 Core API</span>
+          <span class="progress-numbers">{{ rate.core.used }} / {{ rate.core.limit }} used</span>
+        </div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill
+            {% if rate.core.remaining > 2500 %}fill-good
+            {% elif rate.core.remaining > 500 %}fill-warn
+            {% else %}fill-danger{% endif %}"
+            style="width: {% widthratio rate.core.used rate.core.limit 100 %}%;">
+          </div>
+        </div>
+      </div>
+
+      <!-- Search -->
+      <div class="progress-item">
+        <div class="progress-meta">
+          <span class="progress-name">🔍 Search API</span>
+          <span class="progress-numbers">{{ rate.search.used }} / {{ rate.search.limit }} used</span>
+        </div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill
+            {% if rate.search.remaining > 5 %}fill-good
+            {% elif rate.search.remaining > 2 %}fill-warn
+            {% else %}fill-danger{% endif %}"
+            style="width: {% widthratio rate.search.used rate.search.limit 100 %}%;">
+          </div>
+        </div>
+      </div>
+
+      <!-- GraphQL -->
+      <div class="progress-item">
+        <div class="progress-meta">
+          <span class="progress-name">🟢 GraphQL API</span>
+          <span class="progress-numbers">{{ rate.graphql.used }} / {{ rate.graphql.limit }} used</span>
+        </div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill
+            {% if rate.graphql.remaining > 2500 %}fill-good
+            {% elif rate.graphql.remaining > 1000 %}fill-warn
+            {% else %}fill-danger{% endif %}"
+            style="width: {% widthratio rate.graphql.used rate.graphql.limit 100 %}%;">
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- RESET TIME -->
+    <div class="reset-section">
+      <div class="reset-left">
+        <span class="reset-icon">🔄</span>
+        <div>
+          <div class="reset-title">Next Reset Time</div>
+          <div class="reset-sub">Rate limit resets every hour automatically</div>
+        </div>
+      </div>
+      <div>
+        <div class="reset-time">{{ reset_time }}</div>
+        <div class="reset-date">{{ reset_date }}</div>
+      </div>
+    </div>
+
+    <!-- DETAILED INFO -->
+    <div class="info-section">
+      <div class="info-header">
+        📋 Detailed Breakdown
+      </div>
+      <div class="info-row">
+        <span class="info-row-icon">🔵</span>
+        <span class="info-row-label">Core Limit</span>
+        <span class="info-row-value value-blue">{{ rate.core.limit }} requests/hour</span>
+      </div>
+      <div class="info-row">
+        <span class="info-row-icon">✅</span>
+        <span class="info-row-label">Core Remaining</span>
+        <span class="info-row-value
+          {% if rate.core.remaining > 2500 %}value-green
+          {% elif rate.core.remaining > 500 %}value-yellow
+          {% else %}value-red{% endif %}">
+          {{ rate.core.remaining }}
+        </span>
+      </div>
+      <div class="info-row">
+        <span class="info-row-icon">📊</span>
+        <span class="info-row-label">Core Used</span>
+        <span class="info-row-value">{{ rate.core.used }}</span>
+      </div>
+      <div class="info-row">
+        <span class="info-row-icon">🔍</span>
+        <span class="info-row-label">Search Limit</span>
+        <span class="info-row-value value-blue">{{ rate.search.limit }} requests/minute</span>
+      </div>
+      <div class="info-row">
+        <span class="info-row-icon">✅</span>
+        <span class="info-row-label">Search Remaining</span>
+        <span class="info-row-value
+          {% if rate.search.remaining > 5 %}value-green
+          {% elif rate.search.remaining > 2 %}value-yellow
+          {% else %}value-red{% endif %}">
+          {{ rate.search.remaining }}
+        </span>
+      </div>
+      <div class="info-row">
+        <span class="info-row-icon">🟢</span>
+        <span class="info-row-label">GraphQL Limit</span>
+        <span class="info-row-value value-blue">{{ rate.graphql.limit }} requests/hour</span>
+      </div>
+      <div class="info-row">
+        <span class="info-row-icon">✅</span>
+        <span class="info-row-label">GraphQL Remaining</span>
+        <span class="info-row-value
+          {% if rate.graphql.remaining > 2500 %}value-green
+          {% elif rate.graphql.remaining > 1000 %}value-yellow
+          {% else %}value-red{% endif %}">
+          {{ rate.graphql.remaining }}
+        </span>
+      </div>
+      <div class="info-row">
+        <span class="info-row-icon">🕐</span>
+        <span class="info-row-label">Resets At</span>
+        <span class="info-row-value value-blue">{{ reset_time }} — {{ reset_date }}</span>
+      </div>
+    </div>
+
+    <!-- TIP BOX -->
+    <div class="tip-box">
+      <div class="tip-title">💡 Tips to avoid rate limits</div>
+      <ul class="tip-list">
+        <li>Make sure your GitHub token is added to the <strong>.env</strong> file — authenticated requests get 5000/hour instead of 60/hour.</li>
+        <li>Avoid searching the same username repeatedly — results are the same until the user updates their profile.</li>
+        <li>If you hit the limit just wait until the reset time shown above — it resets automatically.</li>
+        <li>Generate a new token at <strong>github.com/settings/tokens</strong> if your current token is invalid.</li>
+      </ul>
+    </div>
+
+  </div>
+</body>
+</html>
